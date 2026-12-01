@@ -1,6 +1,8 @@
 .pytest_cache/*
 *.py[cod]
 *swp
+.venv
+venv
 
 # C extensions
 *.so
@@ -42,5 +44,6 @@ docs/test*
 .pydevproject
 
 .vscode*
+.idea/
 coverage.xml*
 htmlcov

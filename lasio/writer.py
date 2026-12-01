@@ -1,13 +1,11 @@
 import logging
 import textwrap
+from copy import deepcopy
 
 import numpy as np
 
-from copy import deepcopy
-
-from .las_items import HeaderItem, CurveItem, SectionItems, OrderedDict
-from . import defaults
-from . import exceptions
+from . import defaults, exceptions
+from .las_items import CurveItem, HeaderItem, OrderedDict, SectionItems
 
 logger = logging.getLogger(__name__)
 
@@ -118,7 +116,7 @@ def write(
     stop_is_different = False
 
     if las.index_initial is not None:
-        index_changed = not (las.index_initial == las.index).all()
+        index_changed = not np.array_equal(las.index_initial, las.index)
         stop_is_different = las.index_initial[-1] != las.well.STOP.value
     else:
         index_changed = True

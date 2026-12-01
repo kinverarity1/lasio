@@ -5,46 +5,14 @@ import os
 import re
 import sys
 import traceback
-import urllib.request
+from io import StringIO
 
 import numpy as np
 
-from . import defaults
-
-# Convoluted import for StringIO in order to support:
-#
-# - Python 3 - io.StringIO
-# - Python 2 (optimized) - cStringIO.StringIO
-# - Python 2 (all) - StringIO.StringIO
-
-try:
-    import cStringIO as StringIO
-except ImportError:
-    try:  # cStringIO not available on this system
-        import StringIO
-    except ImportError:  # Python 3
-        from io import StringIO
-    else:
-        from StringIO import StringIO
-else:
-    from StringIO import StringIO
-
-from . import exceptions
-from .las_items import HeaderItem, CurveItem, SectionItems, OrderedDict
-
+from . import defaults, exceptions
+from .las_items import CurveItem, HeaderItem, OrderedDict, SectionItems
 
 logger = logging.getLogger(__name__)
-
-URL_REGEXP = re.compile(
-    r"^(?:http|ftp)s?://"  # http:// or https://
-    r"(?:(?:[A-Z0-9](?:[A-Z0-9-]{0,61}[A-Z0-9])?\.)+(?:[A-Z]{2,6}"
-    r"\.?|[A-Z0-9-]{2,}\.?)|"  # (cont.) domain...
-    r"localhost|"  # localhost...
-    r"\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})"  # ...or ip
-    r"(?::\d+)?"  # optional port
-    r"(?:/?|[/?]\S+)$",
-    re.IGNORECASE,
-)
 
 # sow (Split On Whitespace) regex
 sow_regex = re.compile(r"""([^\s"']+)|"([^"]*)"|'([^']*)'""")
@@ -56,10 +24,20 @@ def define_line_splitter(provisional_delimiter):
     return the one that is right for the data delmiter
 
     """
+    # Split on whitespace
+    # Split into non-space strings and strings within either double or single
+    # quotes
     sow_regex = re.compile(r"""([^\s"']+)|"([^"]*)"|'([^']*)'""")
+    # Split on tabs
+    # Split into non-tab strings and strings within either double or single
+    # quotes
+    sot_regex = re.compile(r"""([^\t"']+)|"([^"]*)"|'([^']*)'""")
 
     def split_on_whitespace(line):
         return sow_regex.findall(line)
+
+    def split_on_tabs(line):
+        return sot_regex.findall(line)
 
     def split_on_comma(line):
         return line.split(",")
@@ -67,6 +45,7 @@ def define_line_splitter(provisional_delimiter):
     splitters = {
         "SPACE": split_on_whitespace,
         "COMMA": split_on_comma,
+        "TAB": split_on_tabs,
     }
 
     return splitters[provisional_delimiter]
@@ -117,23 +96,7 @@ def open_file(file_ref, **encoding_kwargs):
     if isinstance(file_ref, str):  # file_ref != file-like object, so what is it?
         lines = file_ref.splitlines()
         first_line = lines[0]
-        if URL_REGEXP.match(first_line):  # it's a URL
-            logger.info("Loading URL {}".format(first_line))
-
-            response = urllib.request.urlopen(file_ref)
-            if response.headers.get_content_charset() is None:
-                if "encoding" in encoding_kwargs:
-                    encoding = encoding_kwargs["encoding"]
-                else:
-                    encoding = "utf-8"
-            else:
-                encoding = response.headers.get_content_charset()
-            # newline=None causes StringIO to use universal-newline:
-            # Lines in the input can end in '\n', '\r', or '\r\n', and these are
-            # translated into '\n' before being returned to the caller.
-            file_ref = StringIO(response.read().decode(encoding), newline=None)
-            logger.debug("Retrieved data decoded via {}".format(encoding))
-        elif len(lines) > 1:  # it's LAS data as a string.
+        if len(lines) > 1:  # it's LAS data as a string.
             file_ref = StringIO(file_ref)
         else:  # it must be a filename
             file_ref, encoding = open_with_codecs(first_line, **encoding_kwargs)
@@ -162,8 +125,8 @@ def open_with_codecs(
             <https://docs.python.org/3/library/codecs.html#codec-base-classes>`__
             of the standard library's :mod:`codecs` module for more information)
         autodetect_encoding (str or bool): default True to use
-            `chardet <https://github.com/chardet/chardet>`__/`cchardet
-            <https://github.com/PyYoshi/cChardet>`__ to detect encoding.
+            `chardet <https://github.com/chardet/chardet>`__ to detect
+            encoding.
             Note if set to False several common encodings will be tried but
             chardet won't be used.
         autodetect_encoding_chars (int/None): number of chars to read from LAS
@@ -249,13 +212,13 @@ def get_encoding(auto, raw):
     if auto is True:
         try:
             import pyuchardet as chardet
-        except:
+        except ImportError:
             try:
                 import cchardet as chardet
-            except:
+            except ImportError:
                 try:
                     import chardet
-                except:
+                except ImportError:
                     logger.debug(
                         "chardet, cchardet or pyuchardet is recommended for automatic"
                         " detection of character encodings. Instead trying some"
@@ -340,7 +303,7 @@ def determine_section_type(section_title):
         >>> determine_section_type("~ASCII")
         "Data"
 
-    Returns: bool
+    Returns: str
 
     """
     stitle = section_title.strip().strip("\n")
@@ -351,7 +314,7 @@ def determine_section_type(section_title):
         return "Header (other)"
     # This is las3 transitional code till data parsing is robust for ~A and
     # '_Data' sections
-    elif re.search("_Data", stitle):
+    elif re.search("_data", stitle.lower()):
         return "Las3_Data"
     else:
         return "Header items"
@@ -368,7 +331,10 @@ def inspect_data_section(file_obj, line_nos, regexp_subs, ignore_data_comments="
             data section. See defaults.py READ_SUBS and NULL_SUBS for examples.
         ignore_data_comments (str): lines beginning with this character will be ignored
 
-    Returns: integer number of columns or -1 where they are different.
+    Returns:
+        n_cols, regexp_subs: integer number of columns or -1 where they are different,
+        and the recommended set of regexp_subs (removing hyphen-replacing substitutions
+        when we find a hyphen in every line)
 
     """
 
@@ -376,10 +342,13 @@ def inspect_data_section(file_obj, line_nos, regexp_subs, ignore_data_comments="
     title_line = file_obj.readline()
 
     item_counts = []
+    hyphen_exists = []
 
     for i, line in enumerate(file_obj):
         line_no = line_no + 1
         line = line.strip("\n").strip()
+        if "-" in line:
+            hyphen_exists.append(i)
         if line.strip().startswith(ignore_data_comments):
             continue
         else:
@@ -394,14 +363,29 @@ def inspect_data_section(file_obj, line_nos, regexp_subs, ignore_data_comments="
             if (line_no == line_nos[1]) or (i >= 20):
                 break
 
+    if len(hyphen_exists) == len(item_counts):
+        logger.debug(
+            f"Found a hyphen in every line of the sample data section ({len(item_counts)} lines)"
+        )
+        hyphen_sub_keys = defaults.HYPHEN_SUBS
+        hyphen_subs = []
+        for key in hyphen_sub_keys:
+            for sub in defaults.READ_SUBS[key]:
+                hyphen_subs.append(sub)
+        logger.trace_lasio(f"Removing {hyphen_subs}")
+        regexp_subs = [s for s in regexp_subs if s not in hyphen_subs]
+        logger.debug(
+            f"Removed {hyphen_sub_keys} if present; recommending instead: {regexp_subs}"
+        )
+
     try:
         assert len(set(item_counts)) == 1
     except AssertionError:
         logger.debug("Inconsistent number of columns {}".format(item_counts))
-        return -1
+        return -1, regexp_subs
     else:
         logger.debug("Consistently found {} columns".format(item_counts[0]))
-        return item_counts[0]
+        return item_counts[0], regexp_subs
 
 
 def read_data_section_iterative_normal_engine(
@@ -578,13 +562,15 @@ def read_data_section_iterative_numpy_engine(file_obj, line_nos):
         file_obj, skip_header=first_line, max_rows=max_rows, names=None, unpack=True, loose=False
     )
 
-    # If there is only one data row, np.genfromtxt treats it as one array of
-    # individual values. Lasio needs a array of arrays. This if statement
-    # converts the single line data array to an array of arrays(column data).
+    # If there is only one data row or a single column, np.genfromtxt treats it as one array of
+    # individual values. Lasio needs an array of arrays. This if statement
+    # converts the single line data array or a single column to an array of arrays(column data).
     if len(array.shape) == 1:
         arr_len = array.shape[0]
-        array = array.reshape(arr_len,1)
-
+        if max_rows == 1:
+            array = array.reshape(arr_len, 1)
+        else:
+            array = array.reshape(1, arr_len)
     return array
 
 

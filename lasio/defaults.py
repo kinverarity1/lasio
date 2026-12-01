@@ -4,7 +4,7 @@ import re
 
 import numpy as np
 
-from .las_items import HeaderItem, SectionItems, OrderedDict
+from .las_items import HeaderItem, OrderedDict, SectionItems
 
 
 def get_default_items():
@@ -44,6 +44,32 @@ def get_default_items():
 
 
 ORDER_DEFINITIONS = {
+    1.0: OrderedDict(
+        [
+            ("Version", ["value:descr"]),
+            (
+                "Well",
+                [
+                    "descr:value",
+                    (
+                        "value:descr",
+                        [
+                            "STRT",
+                            "STOP",
+                            "STEP",
+                            "NULL",
+                            "strt",
+                            "stop",
+                            "step",
+                            "null",
+                        ],
+                    ),
+                ],
+            ),
+            ("Curves", ["value:descr"]),
+            ("Parameter", ["value:descr"]),
+        ]
+    ),
     1.2: OrderedDict(
         [
             ("Version", ["value:descr"]),
@@ -113,6 +139,8 @@ READ_SUBS = {
     "run-on(-)": [(re.compile(r"(\d)-(\d)"), r"\1 -\2")],
     "run-on(.)": [(re.compile(r"-?\d*\.\d*\.\d*|NaN[\.-]\d+"), " NaN NaN ")],
 }
+
+HYPHEN_SUBS = ['run-on(-)']
 
 NULL_POLICIES = {
     "none": [],

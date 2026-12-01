@@ -1,55 +1,87 @@
-from __future__ import print_function
-
-try:  # will work in Python 3
-    from collections.abc import Sequence
-except ImportError:  # Support Python 2.7
-    from collections import Sequence
+"""The main Lasio class: LASFile."""
 
 import csv
 import json
 import logging
 import re
-import sys
 import traceback
-
-# get basestring in py3
-
-try:
-    unicode = unicode
-except NameError:
-    # 'unicode' is undefined, must be Python 3
-    unicode = str
-    basestring = (str, bytes)
-else:
-    # 'unicode' exists, must be Python 2
-    bytes = str
-    basestring = basestring
-
-# Required third-party packages available on PyPi:
+from collections.abc import Sequence
 
 import numpy as np
 
-# internal lasio imports
+from . import defaults, exceptions, reader, writer
+from .las_items import CurveItem
 
-from . import exceptions
-from .las_items import HeaderItem, CurveItem, SectionItems, OrderedDict
-from . import defaults
-from . import reader
-from . import writer
-
+basestring = (str, bytes)
 logger = logging.getLogger(__name__)
 
 
 class LASFile(object):
-
     """LAS file object.
 
     Keyword Arguments:
         file_ref (:term:`file-like object` or :class:`str`): either a filename,
             an open file object, or a string containing the contents of a file.
+        ignore_header_errors (bool): ignore LASHeaderErrors (False by
+            default)
+        ignore_comments (sequence/str): ignore lines beginning with these
+            characters e.g. ``("#", '"')`` in header sections.
+        ignore_data_comments (str): ignore lines beginning with this
+            character in data sections only.
+        mnemonic_case (str): 'preserve': keep the case of HeaderItem mnemonics
+                                'upper': convert all HeaderItem mnemonics to uppercase
+                                'lower': convert all HeaderItem mnemonics to lowercase
+        ignore_data (bool): if True, do not read in any of the actual data,
+            just the header metadata. False by default.
+        engine (str): "normal": parse data section with normal Python reader
+            (quite slow); "numpy": parse data section with `numpy.genfromtxt` (fast).
+            By default the engine is "numpy".
+        use_normal_engine_for_wrapped (bool): if header metadata indicates that
+            the file is wrapped, always use the 'normal' engine. Default is True.
+            The only reason you should use False is if speed is a very high priority
+            and you had files with metadata that incorrectly indicates they are
+            wrapped.
+        read_policy (str or list): Apply regular expression substitutions for common errors in
+                fixed-width formatted data sections. If you do not want any such substitutions
+                to applied, pass ``read_policy=()``.
+        null_policy (str or list): see
+            https://lasio.readthedocs.io/en/latest/data-section.html#handling-invalid-data-indicators-automatically
+        accept_regexp_sub_recommendations (bool): Accept recommendations to auto-
+            matically remove read substitutions (applied by the default read_policy)
+            which look for numeric run-on errors involving hyphens. This avoids
+            incorrect parsing of dates such as '2018-05-22' as three separate columns
+            containing '2018', '-5' and '-22'. The read substitutions are applied only
+            if the inspection code of the data section finds a hyphen in every line.
+            The only circumstance where this should be manually set to False is where
+            you have very problematic fixed-column-width data sections involving negative
+            values.
+        index_unit (str): Optionally force-set the index curve's unit to "m" or "ft"
+        dtypes ("auto", dict or list): specify the data types for each curve in the
+            ~ASCII data section. If "auto", each curve will be converted to floats if
+            possible and remain as str if not. If a dict you can specify only the
+            curve mnemonics you want to convert as a key. If a list, please specify
+            data types for each curve in order. Note that the conversion currently
+            only occurs via numpy.ndarray.astype() and therefore only a few simple
+            casts will work e.g. `int`, `float`, `str`.
+        encoding (str): character encoding to open file_ref with, using
+            :func:`io.open` (this is handled by
+            :func:`lasio.reader.open_with_codecs`)
+        encoding_errors (str): 'strict', 'replace' (default), 'ignore' - how to
+            handle errors with encodings (see
+            `this section
+            <https://docs.python.org/3/library/codecs.html#codec-base-classes>`__
+            of the standard library's :mod:`codecs` module for more information)
+            (this is handled by :func:`lasio.reader.open_with_codecs`)
+        autodetect_encoding (str or bool): default True to use `chardet
+            <https://github.com/chardet/chardet>`__ to detect encoding.
+            Note if set to False several common encodings will be tried but
+            chardet won't be used.
+            (this is handled by :func:`lasio.reader.open_with_codecs`)
+        autodetect_encoding_chars (int/None): number of chars to read from LAS
+            file for auto-detection of encoding.
+            (this is handled by :func:`lasio.reader.open_with_codecs`)
 
-    See these routines for additional keyword arguments you can use when
-    reading in a LAS file:
+    The documented arguments above are combined from these methods:
 
     * :func:`lasio.reader.open_with_codecs` - manage issues relate to character
       encodings
@@ -91,9 +123,10 @@ class LASFile(object):
         use_normal_engine_for_wrapped=True,
         read_policy="default",
         null_policy="strict",
+        accept_regexp_sub_recommendations=True,
         index_unit=None,
         dtypes="auto",
-        **kwargs
+        **kwargs,
     ):
         """Read a LAS file.
 
@@ -122,9 +155,20 @@ class LASFile(object):
                 The only reason you should use False is if speed is a very high priority
                 and you had files with metadata that incorrectly indicates they are
                 wrapped.
-            read_policy (): TODO
+            read_policy (str or list): Apply regular expression substitutions for common errors in
+                fixed-width formatted data sections. If you do not want any such substitutions
+                to applied, pass ``read_policy=()``.
             null_policy (str or list): see
-                http://lasio.readthedocs.io/en/latest/data-section.html#handling-invalid-data-indicators-automatically
+                https://lasio.readthedocs.io/en/latest/data-section.html#handling-invalid-data-indicators-automatically
+            accept_regexp_sub_recommendations (bool): Accept recommendations to auto-
+                matically remove read substitutions (applied by the default read_policy)
+                which look for numeric run-on errors involving hyphens. This avoids
+                incorrect parsing of dates such as '2018-05-22' as three separate columns
+                containing '2018', '-5' and '-22'. The read substitutions are applied only
+                if the inspection code of the data section finds a hyphen in every line.
+                The only circumstance where this should be manually set to False is where
+                you have very problematic fixed-column-width data sections involving negative
+                values.
             index_unit (str): Optionally force-set the index curve's unit to "m" or "ft"
             dtypes ("auto", dict or list): specify the data types for each curve in the
                 ~ASCII data section. If "auto", each curve will be converted to floats if
@@ -142,9 +186,8 @@ class LASFile(object):
                 <https://docs.python.org/3/library/codecs.html#codec-base-classes>`__
                 of the standard library's :mod:`codecs` module for more information)
                 (this is handled by :func:`lasio.reader.open_with_codecs`)
-            autodetect_encoding (str or bool): default True to use
-                `chardet <https://github.com/chardet/chardet>`__/`cchardet
-                <https://github.com/PyYoshi/cChardet>`__ to detect encoding.
+            autodetect_encoding (str or bool): default True to use `chardet
+                <https://github.com/chardet/chardet>`__ to detect encoding.
                 Note if set to False several common encodings will be tried but
                 chardet won't be used.
                 (this is handled by :func:`lasio.reader.open_with_codecs`)
@@ -153,7 +196,6 @@ class LASFile(object):
                 (this is handled by :func:`lasio.reader.open_with_codecs`)
 
         """
-
         logger.debug("Reading {}...".format(str(file_ref)))
 
         # Determine which lines to ignore:
@@ -172,7 +214,8 @@ class LASFile(object):
 
             test_lidar = file_obj.read(4)
             if test_lidar == "LASF":
-                raise IOError("This is a LASer file (i.e. LiDAR data), not a Log ASCII Standard file")
+                err_msg = "This is a LASer file (i.e. LiDAR data), not a Log ASCII Standard file"
+                raise IOError(err_msg)
             else:
                 file_obj.seek(0)
 
@@ -203,8 +246,8 @@ class LASFile(object):
                 section_positions
             ):
                 section_type = reader.determine_section_type(section_title)
-                logger.debug(
-                    "Parsing {typ} section at lines {first_line}-{last_line} ({k} bytes) {title}".format(
+                tmpl = "Parsing {typ} section at lines {first_line}-{last_line} ({k} bytes) {title}"
+                logger.debug(tmpl.format(
                         typ=section_type,
                         title=section_title,
                         first_line=first_line + 1,
@@ -333,12 +376,24 @@ class LASFile(object):
                     logger.debug("Reading data section {}".format(section_title))
 
                     file_obj.seek(k)
-                    n_columns = reader.inspect_data_section(
+                    n_columns, recommended_regexp_subs = reader.inspect_data_section(
                         file_obj,
                         (first_line, last_line),
                         regexp_subs,
                         ignore_data_comments=ignore_data_comments,
                     )
+
+                    if recommended_regexp_subs != regexp_subs and accept_regexp_sub_recommendations:
+                        logger.info(
+                                f"The read substitutions {defaults.HYPHEN_SUBS}"
+                                "have been removed as this file appears to contain hyphens.")
+                        regexp_subs = recommended_regexp_subs
+                        n_columns, recommended_regexp_subs = reader.inspect_data_section(
+                            file_obj,
+                            (first_line, last_line),
+                            regexp_subs,
+                            ignore_data_comments=ignore_data_comments,
+                        )
 
                     # How many curves should the reader attempt to find?
                     reader_n_columns = n_columns
@@ -352,7 +407,16 @@ class LASFile(object):
                     if isinstance(dtypes, dict):
                         dtypes = [dtypes.get(c.mnemonic, float) for c in self.curves]
 
-                    # Notes see 2d9e43c3 and e960998f for 'try' background
+                    # ----------------------------------------------------------------------
+                    # Notes
+                    # see 2d9e43c3 and e960998f for 'try' background
+                    # 2023-03-03: dcs:
+                    #  With the addtion of "Exception" to "except Exception" the
+                    # "except KeybboardInterrupt" shouldn't be needed because
+                    # "except Exception" won't catch the KeyboardInterrupt exception
+                    # .. verify before removing, by Cntrl-C in the middle of loading a big
+                    # las file..
+                    # ----------------------------------------------------------------------
 
                     # Attempt to read the data section
                     if engine == "numpy":
@@ -360,9 +424,7 @@ class LASFile(object):
                             curves_data_gen = reader.read_data_section_iterative_numpy_engine(
                                 file_obj, (first_line, last_line)
                             )
-                        except KeyboardInterrupt:
-                            raise
-                        except:
+                        except Exception:
                             try:
                                 file_obj.seek(k)
                                 curves_data_gen = (
@@ -377,9 +439,7 @@ class LASFile(object):
                                         line_splitter=line_splitter,
                                     )
                                 )
-                            except KeyboardInterrupt:
-                                raise
-                            except:
+                            except Exception:
                                 raise exceptions.LASDataError(
                                     traceback.format_exc()[:-1]
                                     + " in data section beginning line {}".format(i + 1)
@@ -399,16 +459,17 @@ class LASFile(object):
                                     line_splitter=line_splitter,
                                 )
                             )
-                        except KeyboardInterrupt:
-                            raise
-                        except:
+                        except Exception:
                             raise exceptions.LASDataError(
                                 traceback.format_exc()[:-1]
                                 + " in data section beginning line {}".format(i + 1)
                             )
 
                     # Assign data to curves.
-                    data_assigned_to_curves = {curve_idx: False for curve_idx in range(len(self.curves))}
+                    data_assigned_to_curves = {
+                        curve_idx: False for curve_idx in range(len(self.curves))
+                    }
+
                     curve_idx = 0
                     curve_length = 0
                     for curve_arr in curves_data_gen:
@@ -454,9 +515,8 @@ class LASFile(object):
                 file_obj.close()
 
             # TODO: reimplement these warnings!!
-
-            ###### logger.warning("No data section (regexp='~A') found")
-            ###### logger.warning("No numerical data found inside ~A section")
+            # logger.warning("No data section (regexp='~A') found")
+            # logger.warning("No numerical data found inside ~A section")
 
         # Understand the depth/index unit.
 
@@ -506,7 +566,6 @@ class LASFile(object):
         calculated from the index curve.
 
         """
-
         # If we are getting STRT and STOP from the data then format them to a
         # standard precision.
         # If they are passed in with values, don't format them because we
@@ -550,15 +609,14 @@ class LASFile(object):
         """Write LAS file to disk.
 
         Arguments:
-            file_ref (open file-like object or str): a file-like object opening
-                for writing, or a filename.
+            file_ref (open :term:`file-like object` or :class:`str`): either a
+                file-like object open for writing, or a filename.
 
         All ``**kwargs`` are passed to :func:`lasio.writer.write` -- please
         check the docstring of that function for more keyword arguments you can
         use here!
 
         Examples:
-
             >>> import lasio
             >>> las = lasio.read("tests/examples/sample.las")
             >>> with open('test_output.las', mode='w') as f:
@@ -576,20 +634,10 @@ class LASFile(object):
     def to_excel(self, filename):
         """Export LAS file to a Microsoft Excel workbook.
 
-        This function will raise an :exc:`ImportError` if ``openpyxl`` is not
-        installed.
-
         Arguments:
-            filename (str)
+            filename (str): a name for the file to be created and written to.
 
         """
-
-        try:
-            import openpyxl
-        except ImportError:
-            pass
-        else:
-            from .excel import ExcelConverter
 
         from . import excel
 
@@ -597,11 +645,11 @@ class LASFile(object):
         converter.write(filename)
 
     def to_csv(self, file_ref, mnemonics=True, units=True, units_loc="line", **kwargs):
-        """Export to a CSV file.
+        r"""Export to a CSV file.
 
         Arguments:
-            file_ref (open file-like object or str): a file-like object opening
-                for writing, or a filename.
+            file_ref (open :term:`file-like object` or :class:`str`): either a
+                file-like object open for writing, or a filename.
 
         Keyword Arguments:
             mnemonics (list, True, False): write mnemonics as a header line at the
@@ -623,7 +671,7 @@ class LASFile(object):
             opened_file = True
             file_ref = open(file_ref, "w")
 
-        if not "lineterminator" in kwargs:
+        if "lineterminator" not in kwargs:
             kwargs["lineterminator"] = "\n"
         writer = csv.writer(file_ref, **kwargs)
 
@@ -845,7 +893,7 @@ class LASFile(object):
 
     @property
     def header(self):
-        """All header information
+        """All header information.
 
         Returns:
             dict
@@ -853,25 +901,46 @@ class LASFile(object):
         """
         return self.sections
 
-    def df(self):
+    def df(self, include_units: bool=False):
         """Return data as a :class:`pandas.DataFrame` structure.
 
         The first Curve of the LASFile object is used as the pandas
         DataFrame's index.
 
+        Arguments:
+            include_units (bool): Set to `True` to include the unit in the column name(s) of the dataframe. Defaults to `False`.
+
+        Returns:
+            pandas.DataFrame
+
         """
         import pandas as pd
-        from pandas.api.types import is_object_dtype
+        from pandas.api.types import is_string_dtype
 
-        df = pd.DataFrame(self.data, columns=[c.mnemonic for c in self.curves])
+        def col_name(curve: CurveItem, include_units: bool) -> str:
+            """Returns a formatted column name, including the curves' unit
+            if include_units set to True.
+
+            Arguments:
+                curve (CurveItem): curve column.
+                include_units (bool): Set to True to include the unit in the column name of the dataframe.
+
+            Returns:
+                str
+            """
+            unit = f" ({curve.unit})" if include_units and curve.unit else ""
+            mnemonic = curve.original_mnemonic if include_units else curve.mnemonic
+            return f"{mnemonic}{unit}"
+
+        df = pd.DataFrame(self.data, columns=[col_name(c, include_units) for c in self.curves])
         for column in df.columns:
-            if is_object_dtype(df[column].dtype):
+            if is_string_dtype(df[column].dtype):
                 try:
                     df[column] = df[column].astype(np.float64)
                 except ValueError:
                     pass
         if len(self.curves) > 0:
-            df = df.set_index(self.curves[0].mnemonic)
+            df = df.set_index(df.columns[0])
         return df
 
     @property
@@ -945,16 +1014,17 @@ class LASFile(object):
 
         """
         df_values = np.vstack([df.index.values, df.values.T]).T
-        if (not "names" in kwargs) or (not kwargs["names"]):
+        if ("names" not in kwargs) or (not kwargs["names"]):
             kwargs["names"] = [df.index.name] + [
                 str(name) for name in df.columns.values
             ]
         self.set_data(df_values, **kwargs)
 
     def stack_curves(self, mnemonic, sort_curves=True):
-        """Stack multi-channel curve data to a numpy 2D ndarray. Provide a
-        stub name (prefix shared by all curves that will be stacked) or a
-        list of curve mnemonic strings.
+        """Stack multi-channel curve data to a numpy 2D ndarray.
+
+        Provide a stub name (prefix shared by all curves that will be stacked)
+        or a list of curve mnemonic strings.
 
         Keyword Arguments:
             mnemonic (str or list): Supply the first several characters of
@@ -979,17 +1049,17 @@ class LASFile(object):
             channels = list(mnemonic)
         else:
             raise TypeError("`mnemonic` argument must be string or sequence")
-        print(channels)
 
         if not set(keys).issuperset(set(channels)):
             missing = ", ".join(set(channels).difference(set(keys)))
             raise KeyError("{} not found in LAS curves.".format(missing))
 
         if sort_curves:
-            nat_sort = lambda x: [
+            # Sort the channel list by numbers in the element strings
+            # Example: ['CBP2', 'CBP1'] > ['CBP1', 'CBP2']
+            channels.sort(key=lambda x: [
                 int(i) if i.isdigit() else i for i in re.split(r"(\d+)", x)
-            ]
-            channels.sort(key=nat_sort)
+            ])
 
         indices = [keys.index(i) for i in channels]
         return self.data[:, indices]
@@ -1024,16 +1094,12 @@ class LASFile(object):
             raise exceptions.LASUnknownUnitError("Unit of depth index not known")
 
     def _index_unit_contains(self, unit_code):
-        """Check value of index_unit string, ignoring case
+        """Check value of index_unit string, ignore case.
 
         Args:
-            index unit code (string) e.g. 'M' or 'FT'
+            unit_code (string): e.g. 'M' or 'FT'
         """
         return self.index_unit and (unit_code.upper() in self.index_unit.upper())
-
-    def add_curve_raw(self, mnemonic, data, unit="", descr="", value=""):
-        """Deprecated. Use append_curve_item() or insert_curve_item() instead."""
-        return self.append_curve_item(self, mnemonic, data, unit, descr, value)
 
     def append_curve_item(self, curve_item):
         """Add a CurveItem.
@@ -1065,10 +1131,6 @@ class LASFile(object):
         """
         self.delete_curve(ix=ix)
         self.insert_curve_item(ix, curve_item)
-
-    def add_curve(self, *args, **kwargs):
-        """Deprecated. Use append_curve() or insert_curve() instead."""
-        return self.append_curve(*args, **kwargs)
 
     def append_curve(self, mnemonic, data, unit="", descr="", value=""):
         """Add a curve.
@@ -1116,13 +1178,13 @@ class LASFile(object):
             ix = self.curves.keys().index(mnemonic)
         self.curves.pop(ix)
 
-    def update_curve(self, mnemonic=None, ix=None, data=False, unit=False, descr=False, value=False):
+    def update_curve(self, mnemonic=None, data=False, **kwargs):
         """Update a curve.
 
         Keyword Arguments:
-            ix (int): index of curve in LASFile.curves.
             mnemonic (str): mnemonic of curve.
             data (ndarray): new data array (False if no update desired)
+            ix (int): index of curve in LASFile.curves.
             unit (str): new value for unit (False if no update desired)
             descr (str): new description (False if no update desired)
             value (str/int/float etc): new value (False if no update desired)
@@ -1130,6 +1192,11 @@ class LASFile(object):
         The index takes precedence over the mnemonic.
 
         """
+        ix = kwargs.get("ix", None)
+        unit = kwargs.get("unit", False)
+        descr = kwargs.get("descr", False)
+        value = kwargs.get("value", False)
+
         if ix is None:
             ix = self.curves.keys().index(mnemonic)
         curve = self.curves[ix]
@@ -1147,19 +1214,6 @@ class LASFile(object):
         """Return object contents as a JSON string."""
         return self.to_json()
 
-    def to_json_old(self):
-        """
-        deprecated: to_json_old version=0.25.1 since=20200507 remove=20210508
-        replacement_options: to_json()
-        """
-        obj = OrderedDict()
-        for name, section in self.sections.items():
-            try:
-                obj[name] = section.json
-            except AttributeError:
-                obj[name] = json.dumps(section)
-        return json.dumps(obj)
-
     def to_json(self):
         return json.dumps(self, cls=JSONEncoder)
 
@@ -1169,7 +1223,6 @@ class LASFile(object):
 
 
 class Las(LASFile):
-
     """LAS file object.
 
     Retained for backwards compatibility.
@@ -1180,6 +1233,8 @@ class Las(LASFile):
 
 
 class JSONEncoder(json.JSONEncoder):
+    """Extend json.JSONEncoder for LAS specific Json output."""
+
     def default(self, obj):
         if isinstance(obj, LASFile):
             d = {"metadata": {}, "data": {}}
@@ -1189,7 +1244,7 @@ class JSONEncoder(json.JSONEncoder):
                 else:
                     try:
                         d["metadata"][name] = section.dictview()
-                    except:
+                    except AttributeError:
                         for item in section:
                             d["metadata"][name].append(dict(item))
             for curve in obj.curves:

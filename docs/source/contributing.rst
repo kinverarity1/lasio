@@ -2,34 +2,13 @@ Contributing to lasio
 =========================
 
 lasio is an open source project released under the
-MIT License. It has grown over the years through the wonderful work of all these
-`contributors <https://github.com/kinverarity1/lasio/graphs/contributors>`__:
-
-* `adamwulf <https://github.com/adamwulf>`__
-* `ae3e <https://github.com/ae3e>`__
-* `ahjulstad <https://github.com/ahjulstad>`__
-* `eimerej <https://github.com/eimerej>`_
-* `dagrha <https://github.com/dagrha>`__
-* `dbhart <https://github.com/dbhart>`__
-* `dcslagel <https://github.com/dcslagel>`__
-* `Fry484 <https://github.com/Fry484>`__
-* `JustinGOSSES <https://github.com/JustinGOSSES>`__
-* `Jyhess <https://github.com/Jyhess>`__
-* `kinverarity1 <https://github.com/kinverarity1>`__
-* `kwinkunks <https://github.com/kwinkunks>`__
-* `MandarJKulkarni <https://github.com/MandarJKulkarni>`__
-* `nasedil <https://github.com/nasedil>`__
-* `oliveirarodolfo <https://github.com/oliveirarodolfo>`__
-* `roliveira <https://github.com/roliveira>`__
-* `trqmorgan <https://github.com/trqmorgan>`__
-* `VelizarVESSELINOV <https://github.com/VelizarVESSELINOV>`__
-
-Thank you also to everyone who has helped via email, in discussions
-on GitHub, and on `software underground <https://swung.slack.com>`__!
+MIT License. It has grown over the years through the wonderful work of many 
+`contributors <https://github.com/kinverarity1/lasio/graphs/contributors>`__
+on GitHub, and through many discussions.
 
 Your help is very welcome! No contribution is too small. You can help with the
 documentation, adding example notebooks, posting ideas or feature requests to
-GitHub, or by working on the code - or anything else!
+GitHub, or by working on the code - or anything else.
 
 Places you can help
 ----------------------------
@@ -165,19 +144,19 @@ Testing
 -------
 
 Every time lasio's main branch is updated, automated tests are run using
-`GitHub Actions`_ on Python 3.6, 3.7, 3.8, 3.9 and 3.10 on Ubuntu and Windows.
-lasio may work on Python 3.3, 3.4, 3.5 but these are not regularly tested.
+`GitHub Actions`_ on Python 3.10 through 3.14 on Ubuntu and Windows.
+Older Python versions are not supported.
 
 To run tests yourself:
 
 .. code-block:: console
 
     $ pip install "lasio[test]"
-    $ pytest
+    $ python -m pytest
 
 .. _GitHub Actions: https://github.com/kinverarity1/lasio/actions/workflows/ci-tests.yml
 
-Comparative Benchmarking of performance when reading LAS files
+Comparative benchmarking of performance when reading LAS files
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 The test file ``tests/test_speed.py`` reads in a large LAS file and is used
@@ -232,6 +211,22 @@ performance.
     --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 
+Building distributions
+----------------------
+
+This fork uses ``uv_build`` as its PEP 517 build backend. Building and running
+lasio do not require setuptools. From the repository root, run::
+
+    $ uv build
+
+This creates a wheel and source archive in ``dist/``. Standard PEP 517
+frontends such as ``python -m build`` are also supported.
+
+The package version is set in ``[project].version`` in ``pyproject.toml``,
+not inferred from Git tags. Update it before creating a release, using a
+fork version such as ``0.34+seequent1``. Leapfrog's dependency build overrides
+this metadata with its selected package version before building the wheel.
+
 Publishing a new release
 ------------------------
 
@@ -240,21 +235,20 @@ Publishing a new release
 3. Check for any local changes to main: ``$ git status`` - test locally and push if necessary.
 4. Check that `GitHub Actions Python CI <https://github.com/kinverarity1/lasio/actions/workflows/ci-tests.yml>`__ for main is passing.
 5. Find changes since last version release: see `list of commits <https://github.com/kinverarity1/lasio/commits/main>`__.
-6. Summarise these changes in :ref:`ChangeLog`.
-7. Run the Jupyter Noteook at `docs/Add links to GitHub for all issue and PR refs in changelog.ipynb <docs/Add%20links%20to%20GitHub%20for%20all%20issue%20and%20PR%20refs%20in%20changelog.ipynb>`__ to add hyperlinks for all issue and PR references.
-8. Edit the citation file: `CITATION.cff <https://github.com/kinverarity1/lasio/blob/main/CITATION.cff>`__
-9. Commit with a message e.g. ``Release v1.3``
-10. Tag with the same message e.g. ``git tag v1.3``
+6. Summarise these changes in ``changelog.rst``.
+7. Run the Jupyter Noteook at `docs/Add links to GitHub for all issue and PR refs in changelog.ipynb <docs/Add%20links%20to%20GitHub%20for%20all%20issue%20and%20PR%20refs%20in%20changelog.ipynb>`__ to add hyperlinks for all issue and PR references. Or you could do it manually :-)
+8. Update ``[project].version`` in ``pyproject.toml`` and the version in ``CITATION.cff``.
+9. Commit with a message e.g. ``Release v0.31``
+10. Tag with the same message e.g. ``git tag v0.31``
 11. Push to github - first the commit: ``git push origin main --tags``
-12. Create a universal wheel: ``python setup.py bdist_wheel --universal``
-13. This will put a new wheel file in ``dist/``
-14. Also create a source distribution: ``python setup.py sdist``
-15. This will put a source distribution archive in ``dist/``
-16. Upload all the new distribution release files (wheel and archive) to PyPI: ``twine upload -u USERNAME -p PASSWORD dist/file``
-17. Create a new GitHub release via https://github.com/kinverarity1/lasio/releases/new - select the tag
-18. Copy the CHANGELOG text in - convert to RST to Markdown quickly by replacing \`# with # and removing \`_
-19. Copy the wheel and source distribution archive files into the release page.
-20. Publish the release.
+12. Create a universal wheel and source archive: ``uv build``
+13. This will put a new wheel file and a .tar.gz source distribution file in ``dist/``
+14. This will put a source distribution archive in ``dist/``
+15. Upload all the new distribution release files (wheel and archive) to PyPI: ``twine upload dist/*0.31*``. You will need to have created an lasio-specific API token on PyPI.
+16. Create a new GitHub release via https://github.com/kinverarity1/lasio/releases/new - select the tag
+17. Copy the CHANGELOG text in - convert to RST to Markdown quickly by replacing \`# with # and removing \`_
+18. Copy the wheel and source distribution archive files into the release page.
+19. Publish the release.
 
 That's it.
 

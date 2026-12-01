@@ -1,17 +1,28 @@
 # lasio
 
+<p align="center">
+<a href="https://lasio.readthedocs.io/en/stable/"><strong>Documentation</strong> (stable)</a> •
+<a href="https://lasio.readthedocs.io/en/latest/"><strong>Documentation</strong> (main branch)</a>
+</p>
+
 [![Run tests](https://github.com/kinverarity1/lasio/actions/workflows/ci-tests.yml/badge.svg)](https://github.com/kinverarity1/lasio/actions/workflows/ci-tests.yml)
 [![PyPI version](https://img.shields.io/pypi/v/lasio.svg)](https://pypi.python.org/pypi/lasio/)
+[![Code Style](https://img.shields.io/badge/code%20style-black-000000.svg)](https://black.readthedocs.io/en/stable/the_black_code_style/index.html)
 [![License](http://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/kinverarity1/lasio/blob/master/LICENSE)
 
 Read and write Log ASCII Standard files with Python.
 
-This is a Python 3.5+ package to read and write Log ASCII Standard
+This is a Python 3.10+ package to read and write Log ASCII Standard
 (LAS) files, used for borehole data such as geophysical, geological, or
 petrophysical logs. It's compatible with versions 1.2 and 2.0 of the LAS file
 specification, published by the [Canadian Well Logging
 Society](https://www.cwls.org/products/#products-las). Support for LAS 3 is 
 [being worked on](https://github.com/kinverarity1/lasio/issues/5).
+
+**Update re: use of LLMs Oct 2026**: *For ethical reasons, I'm not interested
+in reviewing any submissions which have been prepared by an LLM, or prepared 
+with the assistance of an LLM. This covers both code and discussion in issues
+or PRs. Humans only.*
 
 lasio is primarily for reading and writing data and metadata to and from 
 LAS files. It is designed to read as many LAS files as possible, including
@@ -41,11 +52,6 @@ is version 0.26.
 
 See our [code of conduct](https://lasio.readthedocs.io/en/latest/contributing.html#code-of-conduct).
 
-## Documentation
-
-See here for the [complete lasio package
-documentation](https://lasio.readthedocs.io/en/latest/).
-
 ## Quick start
 
 For the minimum working requirements, you'll need numpy installed. Install
@@ -55,7 +61,7 @@ lasio with:
 $ pip install lasio
 ```
 
-To make sure you have everything, use this to ensure pandas, cchardet, and
+To make sure you have everything, use this to ensure pandas, chardet, and
 openpyxl are also installed:
 
 ```bash
@@ -158,4 +164,4 @@ See [Contributing](https://lasio.readthedocs.io/en/latest/contributing.html) for
 
 ## License
 
-MIT
+[MIT](https://github.com/kinverarity1/lasio/blob/master/LICENSE)

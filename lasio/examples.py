@@ -1,26 +1,8 @@
 import logging
 import os
-
-# Convoluted import for StringIO in order to support:
-#
-# - Python 3 - io.StringIO
-# - Python 2 (optimized) - cStringIO.StringIO
-# - Python 2 (all) - StringIO.StringIO
-
-try:
-    import cStringIO as StringIO
-except ImportError:
-    try:  # cStringIO not available on this system
-        import StringIO
-    except ImportError:  # Python 3
-        from io import StringIO
-    else:
-        from StringIO import StringIO
-else:
-    from StringIO import StringIO
+from io import StringIO
 
 from .las import LASFile
-
 
 logger = logging.getLogger(__name__)
 
@@ -78,8 +60,8 @@ def open_github_example(
 
         response = urllib.request.urlopen(url)
         if response.headers.get_content_charset() is None:
-            if "encoding" in encoding_kwargs:
-                encoding = encoding_kwargs["encoding"]
+            if "encoding" in kwargs:
+                encoding = kwargs["encoding"]
             else:
                 encoding = "utf-8"
         else:

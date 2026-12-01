@@ -29,9 +29,9 @@ project = u"lasio"
 copyright = u"2013-2022, lasio contributors"
 author = u"lasio contributors"
 
-from pkg_resources import get_distribution
+from importlib.metadata import version as distribution_version
 
-release = get_distribution("lasio").version
+release = distribution_version("lasio")
 version = ".".join(release.split(".")[:2])
 
 language = "en"

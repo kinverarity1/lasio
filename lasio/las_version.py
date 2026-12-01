@@ -1,7 +1,9 @@
-import subprocess, re
-from pkg_resources import get_distribution, DistributionNotFound
-from datetime import datetime
+import importlib.metadata
 import logging
+import re
+import subprocess
+from datetime import datetime
+from importlib.metadata import PackageNotFoundError
 
 logger = logging.getLogger(__name__)
 
@@ -31,8 +33,8 @@ def version():
     """
 
     try:
-        las_version = get_distribution(__package__).version
-    except DistributionNotFound as err:
+        las_version = importlib.metadata.version(__package__)
+    except PackageNotFoundError as err:
         logger.debug(err)
         pass
 
