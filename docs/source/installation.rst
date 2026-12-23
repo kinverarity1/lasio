@@ -14,7 +14,7 @@ The final version of lasio with Python 2.7 support is v0.26.
 
 There are some other packages which lasio will use to
 provide extra functionality if they are installed (`pandas`_,
-``pyuchardet`` (provided by Leapfrog), `chardet`_, and `openpyxl`_). I
+``chardetng`` (provided by Leapfrog), `chardet`_, and `openpyxl`_). I
 recommend installing these with:
 
 .. code-block:: bash
@@ -23,14 +23,14 @@ recommend installing these with:
 
 lasio is now installed.
 
-Automatic encoding detection prefers ``pyuchardet`` when installed. It is
-provided by Leapfrog's dependency build, not PyPI. The ``all`` extra installs
-`chardet`_ for standalone use; existing installations of `cChardet`_ also remain
-supported as a fallback.
+Automatic encoding detection prefers ``chardetng`` when installed. It is
+provided by Leapfrog's dependency build, not PyPI, so it is not listed in
+``pyproject.toml``. The Leapfrog build adds it as a runtime dependency of the
+wheel. The ``all`` extra installs `chardet`_ for standalone use.
 
 The standalone extra uses chardet 5.x because newer versions misidentify the
 Latin-1 encoding fixtures as CP437. This does not change the preference for
-``pyuchardet`` in Leapfrog.
+``chardetng`` in Leapfrog.
 
 To upgrade to the latest PyPI version, use:
 
@@ -51,7 +51,6 @@ the latest changes from `GitHub`_:
 
 .. _numpy: https://numpy.org/
 .. _pandas: https://pypi.org/project/pandas/
-.. _cChardet: https://github.com/PyYoshi/cChardet
 .. _chardet: https://github.com/chardet/chardet
 .. _openpyxl: https://openpyxl.readthedocs.io/en/stable/
 .. _GitHub: https://github.com/kinverarity1/lasio

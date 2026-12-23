@@ -4,7 +4,7 @@ build-backend = "uv_build"
 
 [project]
 name = "lasio"
-version = "0.34+seequent1"
+version = "0.34+seequent2"
 description = "Read/write well data from Log ASCII Standard (LAS) files"
 readme = "README.md"
 requires-python = ">=3.10"

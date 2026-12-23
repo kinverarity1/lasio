@@ -17,10 +17,10 @@ first one to raise no ``UnicodeDecodeError`` exceptions will be used.
 
 This may still result in an error, or incorrectly decoded characters.
 
-3. Install optional package ``pyuchardet`` from Leapfrog's dependency build to
-   automatically detect the character encoding. It is preferred over
-   ``cchardet`` and `chardet`_, which remain supported as fallbacks.
-   To select it explicitly, use ``autodetect_encoding="pyuchardet"``:
+3. Install ``chardetng`` from Leapfrog's dependency build to automatically
+   detect the character encoding. It is preferred over `chardet`_, which
+   remains supported as a fallback.
+   To select it explicitly, use ``autodetect_encoding="chardetng"``:
 
 .. code-block:: python
 
@@ -28,8 +28,8 @@ This may still result in an error, or incorrectly decoded characters.
     >>> logging.basicConfig()
     >>> logging.getLogger().setLevel(logging.DEBUG)
     >>> las = lasio.read('encodings_utf8.las')
-    DEBUG:lasio.reader:get_encoding Using pyuchardet
-    DEBUG:lasio.reader:pyuchardet method detected encoding of utf-8 at confidence [unknown]
+    DEBUG:lasio.reader:get_encoding Using chardetng
+    DEBUG:lasio.reader:chardetng method detected encoding of utf-8 at confidence [unknown]
     INFO:lasio.reader:Opening encodings_utf8.las as utf-8 and treating errors with "replace"
     ...
 

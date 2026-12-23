@@ -9,25 +9,33 @@ import pytest
 from lasio import read, reader
 
 
-@pytest.mark.parametrize("auto", [True, "pyuchardet", "PYUCHARDET"])
-def test_pyuchardet_selection(monkeypatch, auto):
+@pytest.mark.parametrize("auto", [True, "chardetng", "CHARDETNG"])
+@pytest.mark.parametrize(
+    "detected, expected", [("utf-8", "utf-8"), ("ascii", "windows-1252")]
+)
+def test_chardetng_selection(monkeypatch, auto, detected, expected):
     calls = []
 
     def detect(raw):
         calls.append(raw)
-        return {"encoding": "UTF-8"}
+        return detected
 
     def unexpected_detector(raw):
-        pytest.fail("pyuchardet should be preferred over fallback detectors")
+        pytest.fail("chardetng should be preferred over chardet")
 
-    monkeypatch.setitem(sys.modules, "pyuchardet", SimpleNamespace(detect=detect))
-    for fallback in ("cchardet", "chardet"):
-        monkeypatch.setitem(
-            sys.modules, fallback, SimpleNamespace(detect=unexpected_detector)
-        )
+    monkeypatch.setitem(sys.modules, "chardetng", SimpleNamespace(detect=detect))
+    monkeypatch.setitem(
+        sys.modules, "chardet", SimpleNamespace(detect=unexpected_detector)
+    )
 
-    assert reader.get_encoding(auto, b"example") == "UTF-8"
+    assert reader.get_encoding(auto, b"example") == expected
     assert calls == [b"example"]
+
+
+def test_chardet_is_used_without_chardetng(monkeypatch):
+    monkeypatch.setitem(sys.modules, "chardetng", None)
+    raw = Path(egfn("encodings_utf8.las")).read_bytes()
+    assert reader.get_encoding(True, raw) == "utf-8"
 
 
 def egfn(fn):
@@ -152,4 +160,5 @@ def test_open_with_codecs_no_autodetect():
 def test_open_with_codecs_no_autodetect_chars():
     filename = stegfn("1.2", "sample.las")
     obj, encoding = reader.open_with_codecs(filename, autodetect_encoding_chars=0)
-    assert encoding.upper() == "ASCII"
+    # chardetng results are widened from ASCII to its superset windows-1252
+    assert encoding.upper() in ("ASCII", "WINDOWS-1252")
