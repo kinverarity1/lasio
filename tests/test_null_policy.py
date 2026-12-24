@@ -168,3 +168,30 @@ def test_null_policy_small_non_zero_neg_nums():
     )
     assert las["RHOB"][0] == -0.0733
     assert numpy.isnan(las["RHOB"][1])
+
+
+def test_null_policy_extended_numeric_values():
+    data = """~Version
+VERS. 2.0 : LAS version
+WRAP. NO : One line per depth
+~Well
+NULL. -999.25 : Null value
+~Curve
+DEPT.M : Depth
+DT.US/M : Sonic transit time
+~ASCII
+1 9999.99
+2 -9999.99
+3 2147483647
+4 -2147483647
+5 9999.98
+"""
+    for policy in ("aggressive", "all"):
+        values = read(data, null_policy=policy)["DT"]
+        assert numpy.isnan(values[:4]).all()
+        assert values[4] == 9999.98
+
+    numpy.testing.assert_array_equal(
+        read(data, null_policy="common")["DT"],
+        [9999.99, -9999.99, 2147483647, -2147483647, 9999.98],
+    )
