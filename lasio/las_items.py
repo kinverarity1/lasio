@@ -349,8 +349,7 @@ class SectionItems(list):
                     item_type = HeaderItem
                 
                 if item_type is CurveItem:
-                    new_data = np.asarray(first_item.data)
-                    new_data = new_data * np.nan
+                    new_data = np.full(np.shape(first_item.data), np.nan)
 
                     item = CurveItem(
                         mnemonic=mnemonic, 
